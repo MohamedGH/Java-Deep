@@ -21,7 +21,12 @@ import {
   PlayCircle,
   Award,
   CheckSquare,
-  Code2
+  Code2,
+  Minimize2,
+  Maximize2,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown
 } from 'lucide-react';
 
 export interface ModuleItem {
@@ -171,8 +176,19 @@ interface ModuleExplorerDrawerProps {
 }
 
 export const ModuleExplorerDrawer: React.FC<ModuleExplorerDrawerProps> = ({ isOpen, onClose }) => {
-  const { currentRoute, setRoute, setSelectedChapterId, language } = useJavaStore();
+  const {
+    currentRoute,
+    setRoute,
+    setSelectedChapterId,
+    isCompactMode,
+    toggleCompactMode,
+    collapsedChapterGroups,
+    toggleCollapsedGroup,
+    setAllGroupsCollapsed,
+    language
+  } = useJavaStore();
   const [query, setQuery] = useState('');
+  const [toolsCollapsed, setToolsCollapsed] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -236,8 +252,8 @@ export const ModuleExplorerDrawer: React.FC<ModuleExplorerDrawerProps> = ({ isOp
           </button>
         </div>
 
-        <div className="p-4 border-b border-slate-800/80 bg-[#0B101B]">
-          <div className="relative">
+        <div className="p-4 border-b border-slate-800/80 bg-[#0B101B] flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -252,51 +268,129 @@ export const ModuleExplorerDrawer: React.FC<ModuleExplorerDrawerProps> = ({ isOp
               autoFocus
             />
           </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={toggleCompactMode}
+              aria-pressed={isCompactMode}
+              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                isCompactMode
+                  ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:text-white'
+              }`}
+            >
+              {isCompactMode ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
+              <span>{isCompactMode ? (language === 'fr' ? 'Vue dense' : 'Dense') : 'Compact'}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                const collapse = collapsedChapterGroups.length < CHAPTER_GROUPS.length;
+                setAllGroupsCollapsed(collapse);
+                setToolsCollapsed(collapse);
+              }}
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              {collapsedChapterGroups.length >= CHAPTER_GROUPS.length ? (
+                <ChevronsUpDown className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <ChevronsDownUp className="w-3.5 h-3.5 text-amber-400" />
+              )}
+              <span>
+                {collapsedChapterGroups.length >= CHAPTER_GROUPS.length
+                  ? language === 'fr'
+                    ? 'Tout déplier'
+                    : 'Expand'
+                  : language === 'fr'
+                  ? 'Tout réduire'
+                  : 'Collapse'}
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-6">
+        <div className={`overflow-y-auto ${isCompactMode ? 'p-3.5 space-y-3' : 'p-5 space-y-6'}`}>
           {sections.map((section) => {
             const items = filtered.filter((m) => m.group === section.key);
             if (items.length === 0) return null;
+            const isSectionCollapsed =
+              !query.trim() &&
+              (section.key === 'tools'
+                ? toolsCollapsed
+                : collapsedChapterGroups.includes(section.key));
+
             return (
-              <div key={section.key} className="space-y-2.5">
-                <h3 className="text-xs font-semibold text-amber-400 border-b border-slate-800/70 pb-1.5">
-                  {section.label}
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {items.map((item) => {
-                    const active = currentRoute === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => handleSelect(item.id)}
-                        className={`min-h-[64px] text-left p-3.5 rounded-xl border transition-colors flex items-start gap-3 ${
-                          active
-                            ? 'bg-amber-500/12 border-amber-500/50 text-white'
-                            : 'bg-slate-900/70 border-slate-800/80 text-slate-200 hover:border-slate-700 hover:bg-slate-900'
-                        }`}
-                      >
-                        <div
-                          className={`p-2 rounded-lg shrink-0 mt-0.5 ${
+              <div key={section.key} className={isCompactMode ? 'space-y-1.5' : 'space-y-2.5'}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (section.key === 'tools') {
+                      setToolsCollapsed((prev) => !prev);
+                    } else {
+                      toggleCollapsedGroup(section.key);
+                    }
+                  }}
+                  className="w-full min-h-[40px] flex items-center justify-between gap-2 text-xs font-semibold text-amber-400 border-b border-slate-800/70 pb-1.5 text-left"
+                >
+                  <span className="truncate">{section.label}</span>
+                  <span className="flex items-center gap-2 shrink-0 text-slate-400 font-mono tabular-nums">
+                    <span>{items.length}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        isSectionCollapsed ? '-rotate-90' : 'rotate-0'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {!isSectionCollapsed && (
+                  <div
+                    className={`grid ${
+                      isCompactMode
+                        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5'
+                    }`}
+                  >
+                    {items.map((item) => {
+                      const active = currentRoute === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => handleSelect(item.id)}
+                          className={`text-left rounded-xl border transition-colors flex items-center gap-2.5 ${
+                            isCompactMode ? 'min-h-[44px] px-3 py-2' : 'min-h-[64px] p-3.5 items-start gap-3'
+                          } ${
                             active
-                              ? 'bg-amber-500 text-slate-950'
-                              : 'bg-slate-800 text-amber-400'
+                              ? 'bg-amber-500/12 border-amber-500/50 text-white'
+                              : 'bg-slate-900/70 border-slate-800/80 text-slate-200 hover:border-slate-700 hover:bg-slate-900'
                           }`}
                         >
-                          {item.icon}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-semibold text-white truncate">
-                            {item.title[language]}
+                          <div
+                            className={`rounded-lg shrink-0 ${
+                              isCompactMode ? 'p-1.5' : 'p-2 mt-0.5'
+                            } ${
+                              active
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-slate-800 text-amber-400'
+                            }`}
+                          >
+                            {item.icon}
                           </div>
-                          <div className="text-[11px] text-slate-400 leading-snug mt-0.5 line-clamp-2">
-                            {item.subtitle[language]}
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                              {item.title[language]}
+                            </div>
+                            {!isCompactMode && (
+                              <div className="text-[11px] text-slate-400 leading-snug mt-0.5 line-clamp-2">
+                                {item.subtitle[language]}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}

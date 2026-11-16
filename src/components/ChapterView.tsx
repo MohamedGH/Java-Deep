@@ -3,12 +3,14 @@ import { JAVA_CHAPTERS } from '../data/javaChapters';
 import { useJavaStore } from '../store/useJavaStore';
 import { ChapterNavigatorBar } from './ChapterDrawer';
 import { CHAPTER_TO_LAB_ROUTE, getGroupForChapterId } from '../utils/navigationEngine';
+import { compactText, getCompactMetrics } from '../utils/compactEngine';
 import { ALL_MODULES } from './ModuleExplorerDrawer';
 import {
   CheckCircle2,
   Bookmark,
   Cpu,
   ChevronRight,
+  ChevronDown,
   HelpCircle,
   AlertTriangle,
   ArrowRight,
@@ -23,12 +25,15 @@ export const ChapterView: React.FC = () => {
     toggleCompleteChapter,
     bookmarkedChapters,
     toggleBookmarkChapter,
+    isCompactMode,
     setRoute,
     language
   } = useJavaStore();
 
   const [activeLine, setActiveLine] = useState<number | null>(1);
   const [activeTab, setActiveTab] = useState<'java' | 'bytecode' | 'c'>('java');
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
+  const [notesExpanded, setNotesExpanded] = useState(true);
 
   const chapter = JAVA_CHAPTERS.find((c) => c.id === selectedChapterId) || JAVA_CHAPTERS[0];
   const chapterGroup = getGroupForChapterId(chapter.id);
@@ -37,17 +42,25 @@ export const ChapterView: React.FC = () => {
   const isCompleted = completedChapters.includes(chapter.id);
   const isBookmarked = bookmarkedChapters.includes(chapter.id);
   const activeExplanation = chapter.lineBreakdown.find((item) => item.lineNumber === activeLine);
+  const density = getCompactMetrics(isCompactMode);
+  const fullSummary = chapter.summary[language];
+  const displaySummary =
+    isCompactMode && !summaryExpanded ? compactText(fullSummary, true, 140) : fullSummary;
+  const summaryTruncated = isCompactMode && fullSummary.length > 140;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${density.pageSpacing}`}>
       {/* Chapter Context Bar + Drawer (replaces cramped sidebar) */}
       <ChapterNavigatorBar
-        onChapterSelect={() => setActiveLine(1)}
+        onChapterSelect={() => {
+          setActiveLine(1);
+          setSummaryExpanded(false);
+        }}
         contextLabel={{ fr: 'Cours', en: 'Lesson' }}
       />
 
       {/* Chapter Overview */}
-      <section className="bg-[#0F1623] rounded-2xl p-6 sm:p-8 border border-slate-800/90 space-y-4">
+      <section className={`bg-[#0F1623] rounded-2xl ${density.sectionPadding} border border-slate-800/90 ${isCompactMode ? 'space-y-2.5' : 'space-y-4'}`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span className="font-semibold text-amber-400">{chapterGroup.title[language]}</span>
@@ -112,16 +125,33 @@ export const ChapterView: React.FC = () => {
           </div>
         </div>
 
-        <div className="space-y-2 max-w-4xl">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight text-balance">
+        <div className={`${isCompactMode ? 'space-y-1' : 'space-y-2'} max-w-4xl`}>
+          <h1 className={`${isCompactMode ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'} font-extrabold text-white tracking-tight text-balance`}>
             {chapter.title[language]}
           </h1>
-          <p className="text-sm sm:text-base text-amber-300 font-medium">
-            {chapter.subtitle[language]}
-          </p>
-          <p className="text-sm text-slate-300 leading-relaxed pt-1">
-            {chapter.summary[language]}
-          </p>
+          {!isCompactMode && (
+            <p className="text-sm sm:text-base text-amber-300 font-medium">
+              {chapter.subtitle[language]}
+            </p>
+          )}
+          <div className={`text-slate-300 leading-relaxed ${isCompactMode ? 'text-xs pt-0.5' : 'text-sm pt-1'}`}>
+            <span>{displaySummary}</span>
+            {summaryTruncated && (
+              <button
+                type="button"
+                onClick={() => setSummaryExpanded((prev) => !prev)}
+                className="ml-2 text-amber-400 hover:text-amber-300 font-semibold underline underline-offset-2"
+              >
+                {summaryExpanded
+                  ? language === 'fr'
+                    ? 'Réduire'
+                    : 'Less'
+                  : language === 'fr'
+                  ? 'Lire la suite'
+                  : 'Read more'}
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -173,7 +203,7 @@ export const ChapterView: React.FC = () => {
                       type="button"
                       key={lineNum}
                       onClick={() => setActiveLine(lineNum)}
-                      className={`w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center gap-3 border ${
+                      className={`w-full text-left ${density.codeRowPadding} rounded-lg transition-colors flex items-center gap-3 border ${
                         isSelected
                           ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
                           : 'text-slate-300 border-transparent hover:bg-slate-900 hover:text-white'
@@ -304,31 +334,57 @@ export const ChapterView: React.FC = () => {
       </section>
 
       {/* JVM Memory Notes & Common Pitfalls */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-[#0F1623] rounded-2xl p-6 border border-slate-800/90 space-y-2.5">
-          <h2 className="text-sm font-bold text-white flex items-center gap-2">
-            <Cpu className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{language === 'fr' ? 'Mécanique mémoire JVM' : 'JVM Memory Mechanics'}</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            {chapter.jvmMemoryNotes[language]}
-          </p>
-        </div>
+      <section className={isCompactMode ? 'space-y-2' : 'space-y-0'}>
+        {isCompactMode && (
+          <button
+            type="button"
+            onClick={() => setNotesExpanded((prev) => !prev)}
+            className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#0F1623] border border-slate-800/90 flex items-center justify-between text-xs font-semibold text-slate-200 hover:border-slate-700 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-amber-400" />
+              <span>
+                {language === 'fr'
+                  ? 'Mécanique mémoire JVM & Pièges fréquents'
+                  : 'JVM Memory Mechanics & Common Pitfalls'}
+              </span>
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 transition-transform ${
+                notesExpanded ? 'rotate-0' : '-rotate-90'
+              }`}
+            />
+          </button>
+        )}
 
-        <div className="bg-[#0F1623] rounded-2xl p-6 border border-slate-800/90 space-y-2.5">
-          <h2 className="text-sm font-bold text-white flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>{language === 'fr' ? 'Pièges fréquents' : 'Common Pitfalls'}</span>
-          </h2>
-          <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
-            {chapter.commonPitfalls[language].map((pitfall, idx) => (
-              <li key={idx} className="flex items-start gap-2.5">
-                <span className="text-amber-400 font-semibold mt-0.5">·</span>
-                <span className="leading-relaxed">{pitfall}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {(!isCompactMode || notesExpanded) && (
+          <div className={`grid grid-cols-1 md:grid-cols-2 ${density.gridGap}`}>
+            <div className={`bg-[#0F1623] rounded-2xl ${density.cardPadding} border border-slate-800/90 space-y-2`}>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{language === 'fr' ? 'Mécanique mémoire JVM' : 'JVM Memory Mechanics'}</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {chapter.jvmMemoryNotes[language]}
+              </p>
+            </div>
+
+            <div className={`bg-[#0F1623] rounded-2xl ${density.cardPadding} border border-slate-800/90 space-y-2`}>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{language === 'fr' ? 'Pièges fréquents' : 'Common Pitfalls'}</span>
+              </h2>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-slate-300">
+                {chapter.commonPitfalls[language].map((pitfall, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5">
+                    <span className="text-amber-400 font-semibold mt-0.5">·</span>
+                    <span className="leading-relaxed">{pitfall}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

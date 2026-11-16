@@ -107,6 +107,26 @@ public class StreamFilter {
         Outer.InnerWorker w = o.new InnerWorker();
     }
 }`
+    },
+    {
+      id: 'compact-fn',
+      title: 'Fonction compact() & Streams Null-Safe',
+      code: `import java.util.*;
+
+public class CompactDemo {
+    // Fonction pure compact(): supprime null et chaines vides sans muter l'entrée
+    public static List<String> compact(List<String> source) {
+        return source.stream()
+            .filter(Objects::nonNull)
+            .filter(s -> !s.isBlank())
+            .toList(); // Liste immuable (Java 16+)
+    }
+
+    public static void main(String[] args) {
+        List<String> raw = Arrays.asList("JVM", null, "", "Kotlin", "  ", "Spring");
+        System.out.println("Compacté : " + compact(raw));
+    }
+}`
     }
   ];
 

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 import { useJavaStore } from '../store/useJavaStore';
 import { ChapterNavigatorBar } from './ChapterDrawer';
+import { getCompactMetrics } from '../utils/compactEngine';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, XCircle, ArrowRight } from 'lucide-react';
 
@@ -11,8 +12,10 @@ export const QuizView: React.FC = () => {
     setSelectedChapterId,
     quizScores,
     setQuizScore,
+    isCompactMode,
     language
   } = useJavaStore();
+  const density = getCompactMetrics(isCompactMode);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
@@ -57,7 +60,7 @@ export const QuizView: React.FC = () => {
   const pct = Math.round((passedTotal / JAVA_CHAPTERS.length) * 100);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className={`max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 ${density.pageSpacing}`}>
       {/* Chapter Picker Bar (Replaces 18 pill buttons) */}
       <ChapterNavigatorBar
         onChapterSelect={() => {
@@ -68,16 +71,18 @@ export const QuizView: React.FC = () => {
       />
 
       {/* Mastery Summary Strip */}
-      <section className="bg-[#0F1623] rounded-2xl p-5 sm:p-6 border border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className={`bg-[#0F1623] rounded-2xl ${density.cardPadding} border border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white">
+          <h1 className={`${isCompactMode ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'} font-bold text-white`}>
             {language === 'fr' ? 'Quiz Java & JVM' : 'Java & JVM Mastery Quiz'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            {language === 'fr'
-              ? 'Validez votre compréhension des mécanismes JVM chapitre par chapitre.'
-              : 'Validate your understanding of JVM internals chapter by chapter.'}
-          </p>
+          {!isCompactMode && (
+            <p className="text-xs sm:text-sm text-slate-400 mt-1">
+              {language === 'fr'
+                ? 'Validez votre compréhension des mécanismes JVM chapitre par chapitre.'
+                : 'Validate your understanding of JVM internals chapter by chapter.'}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-4 shrink-0">
@@ -93,7 +98,7 @@ export const QuizView: React.FC = () => {
       </section>
 
       {/* Active Quiz Card */}
-      <section className="bg-[#0F1623] rounded-2xl p-6 sm:p-8 border border-slate-800/90 space-y-6">
+      <section className={`bg-[#0F1623] rounded-2xl ${density.sectionPadding} border border-slate-800/90 ${isCompactMode ? 'space-y-4' : 'space-y-6'}`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="text-xs text-slate-400">
             <span className="text-amber-400 font-semibold">{currentChapter.category}</span>
@@ -150,7 +155,7 @@ export const QuizView: React.FC = () => {
                 key={idx}
                 onClick={() => handleSelectOption(idx)}
                 disabled={isSubmitted}
-                className={`w-full min-h-[48px] text-left p-4 rounded-xl border transition-colors flex items-center justify-between gap-3 ${btnStyle}`}
+                className={`w-full ${isCompactMode ? 'min-h-[44px] p-3' : 'min-h-[48px] p-4'} text-left rounded-xl border transition-colors flex items-center justify-between gap-3 ${btnStyle}`}
               >
                 <div className="flex items-center gap-3.5">
                   <span className="w-7 h-7 rounded-lg bg-slate-900 flex items-center justify-center font-mono text-xs text-slate-400 border border-slate-800 shrink-0">

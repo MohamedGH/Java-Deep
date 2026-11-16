@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useJavaStore } from '../store/useJavaStore';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 import { ChapterNavigatorBar } from './ChapterDrawer';
+import { getCompactMetrics } from '../utils/compactEngine';
 import {
   Play,
   Pause,
@@ -26,12 +27,14 @@ export const ExecutionStepperView: React.FC = () => {
     resetStepper,
     setIsStepperPlaying,
     setStepperSpeedMs,
+    isCompactMode,
     language
   } = useJavaStore();
 
   const chapter = JAVA_CHAPTERS.find((c) => c.id === selectedChapterId) || JAVA_CHAPTERS[0];
   const steps = chapter.executionSteps;
   const currentStep = steps[stepperIndex] || steps[0];
+  const density = getCompactMetrics(isCompactMode);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -52,7 +55,7 @@ export const ExecutionStepperView: React.FC = () => {
   const progressPct = Math.round(((stepperIndex + 1) / steps.length) * 100);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+    <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${density.pageSpacing}`}>
       {/* Chapter Picker Bar (No <select> dropdown) */}
       <ChapterNavigatorBar
         onChapterSelect={() => resetStepper()}
@@ -60,7 +63,7 @@ export const ExecutionStepperView: React.FC = () => {
       />
 
       {/* Playback Control Deck */}
-      <section className="bg-[#0F1623] rounded-2xl p-4 sm:px-6 border border-slate-800/90 flex flex-wrap items-center justify-between gap-4">
+      <section className={`bg-[#0F1623] rounded-2xl border border-slate-800/90 flex flex-wrap items-center justify-between gap-4 ${isCompactMode ? 'p-3 sm:px-4' : 'p-4 sm:px-6'}`}>
         <div className="flex items-center gap-2">
           <button
             onClick={prevStepperStep}
@@ -147,15 +150,15 @@ export const ExecutionStepperView: React.FC = () => {
       </section>
 
       {/* Main Split: Source Code (5 cols) + Stack & Heap Inspector (7 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className={`grid grid-cols-1 lg:grid-cols-12 items-start ${density.gridGap}`}>
         {/* Source Code Pane */}
         <div className="lg:col-span-5 bg-[#0F1623] rounded-2xl border border-slate-800/90 overflow-hidden">
-          <div className="bg-[#0B101B] px-4 py-3 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
+          <div className="bg-[#0B101B] px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
             <span className="text-slate-300">{chapter.id}.java</span>
             <span className="text-amber-400 tabular-nums">PC: {currentStep.programCounter}</span>
           </div>
 
-          <div className="p-4 font-mono text-xs overflow-x-auto bg-[#090D16] space-y-1">
+          <div className={`${isCompactMode ? 'p-3 space-y-0.5' : 'p-4 space-y-1'} font-mono text-xs overflow-x-auto bg-[#090D16]`}>
             {chapter.codeSnippet.split('\n').map((line, idx) => {
               const lineNum = idx + 1;
               const isActive = lineNum === currentStep.lineNumber;
@@ -167,7 +170,7 @@ export const ExecutionStepperView: React.FC = () => {
                     const matchedIdx = steps.findIndex((s) => s.lineNumber === lineNum);
                     if (matchedIdx !== -1) setStepperIndex(matchedIdx);
                   }}
-                  className={`w-full text-left px-3 py-1.5 rounded-lg transition-colors flex items-center gap-3 border ${
+                  className={`w-full text-left ${density.codeRowPadding} rounded-lg transition-colors flex items-center gap-3 border ${
                     isActive
                       ? 'bg-amber-500/15 text-amber-200 border-amber-500/40 font-semibold'
                       : 'text-slate-300 border-transparent hover:bg-slate-900'
@@ -198,9 +201,9 @@ export const ExecutionStepperView: React.FC = () => {
         </div>
 
         {/* Memory Inspector */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className={`lg:col-span-7 ${isCompactMode ? 'space-y-3' : 'space-y-6'}`}>
           {/* Thread Stack */}
-          <div className="bg-[#0F1623] rounded-2xl p-5 border border-slate-800/90 space-y-3">
+          <div className={`bg-[#0F1623] rounded-2xl ${density.cardPadding} border border-slate-800/90 space-y-3`}>
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
                 <Layers className="w-4 h-4 shrink-0" />

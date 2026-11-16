@@ -34,6 +34,15 @@ import {
   evaluateKotlinJvmLowering,
   simulateCoroutineStateMachine
 } from './kotlinEngine';
+import {
+  compactArray,
+  compactText,
+  getCompactMetrics,
+  toggleGroupCollapsed,
+  collapseAllGroups,
+  expandAllGroups,
+  buildCompactChapterIndex
+} from './compactEngine';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 
 /**
@@ -1346,6 +1355,87 @@ export const runAllFunctionalTests = (): TestResult[] => {
       return {
         passed,
         assertion: `${allLabRoutes.length} lab routes bi-directionally synchronized with parent Chapter groups (I..V).`
+      };
+    }
+  );
+
+  // 40. Pure Functional compactArray & compactText
+  runTest(
+    't-compact-1',
+    'Pure Functional compactArray() & compactText()',
+    'Validates immutable nullish/empty stripping (preserving 0), word-boundary truncation, and layout density metrics',
+    'Functional',
+    () => {
+      const source = ['JVM', null, '', false, 0, 'Kotlin', undefined, 'Spring'] as const;
+      const compacted = compactArray(source);
+      const longProse =
+        'La machine virtuelle Java sépare clairement la pile des cadres de méthodes et le tas partagé des instances allouées.';
+      const truncated = compactText(longProse, true, 52);
+      const denseMetrics = getCompactMetrics(true);
+      const comfortMetrics = getCompactMetrics(false);
+
+      const passed =
+        source.length === 8 &&
+        compacted.length === 4 &&
+        compacted[0] === 'JVM' &&
+        compacted[1] === 0 &&
+        compacted[2] === 'Kotlin' &&
+        compacted[3] === 'Spring' &&
+        truncated.endsWith('…') &&
+        truncated.length <= 53 &&
+        compactText(longProse, false, 52) === longProse &&
+        denseMetrics.showSubtitles === false &&
+        comfortMetrics.showSubtitles === true;
+
+      return {
+        passed,
+        assertion: `compactArray([8]) -> [${compacted.join(', ')}] (immutable, 0 kept); compactText=${truncated.length}ch.`
+      };
+    }
+  );
+
+  // 41. Chapter Accordion Collapse/Expand & Compact Index Projection
+  runTest(
+    't-compact-2',
+    'Chapter Accordion Collapse & Compact Index Projection',
+    'Validates immutable accordion group toggling, collapseAll/expandAll, and 1-line compact chapter indexing',
+    'State',
+    () => {
+      const initial: ReadonlyArray<'group-1' | 'group-2' | 'group-3' | 'group-4' | 'group-5'> = [];
+      const afterToggle = toggleGroupCollapsed(initial, 'group-2');
+      const afterSecondToggle = toggleGroupCollapsed(afterToggle, 'group-2');
+      const allCollapsed = collapseAllGroups();
+      const allExpanded = expandAllGroups();
+      const indexEntries = buildCompactChapterIndex(
+        JAVA_CHAPTERS,
+        ['ch-1', 'ch-19'],
+        ['ch-14'],
+        'fr',
+        JAVA_CHAPTERS
+      );
+
+      const ch1 = indexEntries.find((e) => e.id === 'ch-1');
+      const ch14 = indexEntries.find((e) => e.id === 'ch-14');
+      const ch19 = indexEntries.find((e) => e.id === 'ch-19');
+
+      const passed =
+        initial.length === 0 &&
+        afterToggle.length === 1 &&
+        afterToggle[0] === 'group-2' &&
+        afterSecondToggle.length === 0 &&
+        allCollapsed.length === 5 &&
+        allExpanded.length === 0 &&
+        indexEntries.length === JAVA_CHAPTERS.length &&
+        ch1?.isDone === true &&
+        ch1?.indexNumber === '01' &&
+        ch14?.isBookmarked === true &&
+        ch14?.hasLab === true &&
+        ch19?.isDone === true &&
+        !ch19?.shortTitle.startsWith('19.');
+
+      return {
+        passed,
+        assertion: `Accordion collapse/expand pure transitions verified; ${indexEntries.length} compact chapter rows indexed.`
       };
     }
   );

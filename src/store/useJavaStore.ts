@@ -3,6 +3,12 @@ import { persist } from 'zustand/middleware';
 import { RouteType, TestResult, Language } from '../types';
 import { runAllFunctionalTests } from '../utils/testRunner';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
+import { ChapterGroupId } from '../utils/navigationEngine';
+import {
+  collapseAllGroups,
+  expandAllGroups,
+  toggleGroupCollapsed
+} from '../utils/compactEngine';
 
 interface JavaStoreState {
   currentRoute: RouteType;
@@ -14,6 +20,8 @@ interface JavaStoreState {
   customSnippets: Array<{ id: string; title: string; code: string }>;
   errors: string[];
   testResults: TestResult[];
+  isCompactMode: boolean;
+  collapsedChapterGroups: ChapterGroupId[];
   
   // Stepper State
   stepperIndex: number;
@@ -38,6 +46,12 @@ interface JavaStoreState {
   resetStepper: () => void;
   setIsStepperPlaying: (playing: boolean) => void;
   setStepperSpeedMs: (speed: number) => void;
+
+  // Compact mode actions
+  toggleCompactMode: () => void;
+  setCompactMode: (compact: boolean) => void;
+  toggleCollapsedGroup: (groupId: ChapterGroupId) => void;
+  setAllGroupsCollapsed: (collapsed: boolean) => void;
 
   // Functional test suite
   runTestSuite: () => void;
@@ -66,6 +80,8 @@ export const useJavaStore = create<JavaStoreState>()(
       ],
       errors: [],
       testResults: runAllFunctionalTests(),
+      isCompactMode: false,
+      collapsedChapterGroups: [],
 
       stepperIndex: 0,
       isStepperPlaying: false,
@@ -132,6 +148,21 @@ export const useJavaStore = create<JavaStoreState>()(
       setIsStepperPlaying: (playing) => set({ isStepperPlaying: playing }),
       setStepperSpeedMs: (speed) => set({ stepperSpeedMs: speed }),
 
+      toggleCompactMode: () =>
+        set((state) => ({ isCompactMode: !state.isCompactMode })),
+      setCompactMode: (compact) => set({ isCompactMode: compact }),
+      toggleCollapsedGroup: (groupId) =>
+        set((state) => ({
+          collapsedChapterGroups: toggleGroupCollapsed(
+            state.collapsedChapterGroups,
+            groupId
+          )
+        })),
+      setAllGroupsCollapsed: (collapsed) =>
+        set({
+          collapsedChapterGroups: collapsed ? collapseAllGroups() : expandAllGroups()
+        }),
+
       runTestSuite: () => {
         const results = runAllFunctionalTests();
         set({ testResults: results });
@@ -144,7 +175,9 @@ export const useJavaStore = create<JavaStoreState>()(
         bookmarkedChapters: state.bookmarkedChapters,
         quizScores: state.quizScores,
         customSnippets: state.customSnippets,
-        language: state.language
+        language: state.language,
+        isCompactMode: state.isCompactMode,
+        collapsedChapterGroups: state.collapsedChapterGroups
       })
     }
   )
