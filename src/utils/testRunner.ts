@@ -53,6 +53,12 @@ import {
   simulatePolymorphicPrologueTrap,
   evaluateJmmFinalFreeze
 } from './constructorEngine';
+import {
+  simulateStreamPipeline,
+  evaluateLambdaInternals,
+  evaluateCollectorsAndGatherers,
+  simulateParallelStream
+} from './streamEngine';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 
 /**
@@ -1223,9 +1229,10 @@ export const runAllFunctionalTests = (): TestResult[] => {
         REGISTERED_ROUTES.includes('junit') &&
         REGISTERED_ROUTES.includes('javadoc') &&
         REGISTERED_ROUTES.includes('kotlin') &&
+        REGISTERED_ROUTES.includes('stream') &&
         REGISTERED_ROUTES.includes('constructor');
 
-      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 18 && hasModernModules;
+      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 19 && hasModernModules;
 
       return {
         passed,
@@ -1643,6 +1650,184 @@ export const runAllFunctionalTests = (): TestResult[] => {
       return {
         passed,
         assertion: `Tomcat rejected ${tomcatOverloaded.rejectedRequests} reqs (200 OS threads, 200 MB RAM); Virtual Threads handled 600 reqs with 0 rejections on 16 carriers.`
+      };
+    }
+  );
+
+  // 49. Java Streams: Lazy ReferencePipeline, Loop Fusion & Short-Circuiting
+  runTest(
+    't-stream-1',
+    'Java Streams Lazy Loop Fusion, Short-Circuiting & Single-Use Guard',
+    'Validates 0 touched elements without terminal op, vertical short-circuiting with limit(2), sorted() stateful buffering, and IllegalStateException on reuse',
+    'Functional',
+    () => {
+      const lazyNoOp = simulateStreamPipeline({
+        sourceNumbers: [1, 2, 3, 4, 5, 6],
+        useFilterEven: true,
+        useMapSquare: true,
+        useDistinct: false,
+        useSorted: false,
+        limitCount: 2,
+        terminalOp: 'none'
+      });
+
+      const fusedShortCircuit = simulateStreamPipeline({
+        sourceNumbers: [1, 2, 3, 4, 5, 6, 7, 8],
+        useFilterEven: true,
+        useMapSquare: true,
+        useDistinct: false,
+        useSorted: false,
+        limitCount: 2,
+        terminalOp: 'collect_list'
+      });
+
+      const sortedBarrier = simulateStreamPipeline({
+        sourceNumbers: [6, 4, 2, 8],
+        useFilterEven: true,
+        useMapSquare: false,
+        useDistinct: false,
+        useSorted: true,
+        limitCount: 2,
+        terminalOp: 'collect_list'
+      });
+
+      const reuseTrap = simulateStreamPipeline({
+        sourceNumbers: [1, 2, 3],
+        useFilterEven: true,
+        useMapSquare: false,
+        useDistinct: false,
+        useSorted: false,
+        limitCount: null,
+        terminalOp: 'count',
+        simulateReuseAfterTerminal: true
+      });
+
+      const passed =
+        !lazyNoOp.executed &&
+        lazyNoOp.elementsTouched === 0 &&
+        fusedShortCircuit.shortCircuited &&
+        fusedShortCircuit.elementsTouched === 4 &&
+        fusedShortCircuit.resultValues.join(',') === '4,16' &&
+        fusedShortCircuit.intermediateListsAllocated === 0 &&
+        sortedBarrier.hasStatefulBarrier &&
+        sortedBarrier.elementsTouched === 4 &&
+        sortedBarrier.resultValues.join(',') === '2,4' &&
+        (reuseTrap.streamConsumedError?.includes('IllegalStateException') ?? false);
+
+      return {
+        passed,
+        assertion: `Lazy=0 touched; fused limit(2) touched 4/8 -> [4, 16]; sorted() buffered 4 -> [2, 4]; reuse threw IllegalStateException.`
+      };
+    }
+  );
+
+  // 50. Java Lambdas: invokedynamic, LambdaMetafactory & Effectively Final
+  runTest(
+    't-stream-2',
+    'Java Lambdas invokedynamic, Singleton Cache & Effectively-Final Guard',
+    'Verifies stateless lambdas & method refs emit 0 .class files with 0B heap per call, capturing lambdas allocate 24B, and mutating local variables fail compilation',
+    'JVM Engine',
+    () => {
+      const stateless = evaluateLambdaInternals('stateless_lambda');
+      const capturing = evaluateLambdaInternals('capturing_lambda');
+      const methodRef = evaluateLambdaInternals('method_reference');
+      const mutatingErr = evaluateLambdaInternals('mutating_capture_error');
+      const legacyAnon = evaluateLambdaInternals('anonymous_class_legacy');
+
+      const passed =
+        stateless.compilesCleanly &&
+        stateless.classFilesGenerated === 0 &&
+        stateless.heapAllocationPerCallBytes === 0 &&
+        stateless.singletonCached &&
+        capturing.compilesCleanly &&
+        capturing.heapAllocationPerCallBytes === 24 &&
+        !capturing.singletonCached &&
+        methodRef.bytecodeDisassembly.some((l) => l.includes('MethodHandle')) &&
+        !mutatingErr.compilesCleanly &&
+        (mutatingErr.compileError?.includes('effectively final') ?? false) &&
+        legacyAnon.classFilesGenerated === 1;
+
+      return {
+        passed,
+        assertion: `Stateless lambda 0B singleton (invokedynamic); capturing 24B; mutating capture rejected by javac; legacy anonymous class emitted 1 .class.`
+      };
+    }
+  );
+
+  // 51. Collectors (groupingBy, toMap Trap), flatMap & Java 24 Stream Gatherers
+  runTest(
+    't-stream-3',
+    'Collectors, flatMap Deduplication & Java 24 Gatherers (JEP 485)',
+    'Validates groupingBy/partitioningBy, duplicate key IllegalStateException in toMap without mergeFn, and Gatherers windowFixed/windowSliding/scan',
+    'Functional',
+    () => {
+      const orders = [
+        { id: 'O1', customer: 'Alice', tier: 'VIP' as const, tags: ['jvm', 'cloud'], amount: 200 },
+        { id: 'O2', customer: 'Bob', tier: 'STANDARD' as const, tags: ['web'], amount: 50 },
+        { id: 'O3', customer: 'Alice', tier: 'VIP' as const, tags: ['cloud', 'sql'], amount: 150 }
+      ];
+
+      const unsafeToMap = evaluateCollectorsAndGatherers(orders, 2, 100, false);
+      const safeGatherers = evaluateCollectorsAndGatherers(orders, 2, 100, true);
+
+      const passed =
+        (unsafeToMap.toMapError?.includes('Duplicate key Alice') ?? false) &&
+        safeGatherers.toMapError === null &&
+        safeGatherers.toMapSafeResult['Alice'] === 350 &&
+        safeGatherers.groupedByTier['VIP'].length === 2 &&
+        safeGatherers.partitionedHighValue.high.length === 2 &&
+        safeGatherers.flatMappedTags.join(',') === 'jvm,cloud,web,sql' &&
+        safeGatherers.windowFixedChunks.length === 2 &&
+        safeGatherers.windowSlidingChunks.length === 2 &&
+        safeGatherers.runningScanTotals.join(',') === '200,250,400';
+
+      return {
+        passed,
+        assertion: `Duplicate toMap key caught; mergeFn summed Alice=350€; flatMap deduplicated 4 tags; JEP 485 scan=[200,250,400].`
+      };
+    }
+  );
+
+  // 52. parallelStream(): Spliterator Splitting, commonPool Starvation & Race Conditions
+  runTest(
+    't-stream-4',
+    'parallelStream() Spliterator Quality, ForkJoinPool Starvation & Thread Safety',
+    'Verifies ArrayList O(1) SUBSIZED speedup vs Stream.iterate slowdown, detects commonPool I/O starvation, and flags non-thread-safe ArrayList mutation',
+    'Memory',
+    () => {
+      const fastArray = simulateParallelStream({
+        sourceType: 'array_list',
+        elementCount: 10000,
+        isBlockingIo: false,
+        useUnsafeExternalList: false,
+        cpuCores: 8
+      });
+      const slowIterate = simulateParallelStream({
+        sourceType: 'stream_iterate',
+        elementCount: 10000,
+        isBlockingIo: false,
+        useUnsafeExternalList: false,
+        cpuCores: 8
+      });
+      const ioStarvedUnsafe = simulateParallelStream({
+        sourceType: 'array_list',
+        elementCount: 1000,
+        isBlockingIo: true,
+        useUnsafeExternalList: true,
+        cpuCores: 8
+      });
+
+      const passed =
+        fastArray.splitCostQuality === 'O(1) Balanced' &&
+        fastArray.spliteratorFlags.includes('SUBSIZED') &&
+        fastArray.speedupRatio > 4 &&
+        slowIterate.speedupRatio < 1 &&
+        ioStarvedUnsafe.commonPoolStarved &&
+        ioStarvedUnsafe.raceConditionLostElements > 0;
+
+      return {
+        passed,
+        assertion: `ArrayList parallel=${fastArray.speedupRatio}x (SUBSIZED); Stream.iterate=${slowIterate.speedupRatio}x; blocking I/O starved commonPool & lost ${ioStarvedUnsafe.raceConditionLostElements} items.`
       };
     }
   );

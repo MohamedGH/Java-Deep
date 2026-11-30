@@ -26,7 +26,8 @@ import {
   Maximize2,
   ChevronDown,
   ChevronsDownUp,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Workflow
 } from 'lucide-react';
 
 export interface ModuleItem {
@@ -92,6 +93,13 @@ export const ALL_MODULES: ModuleItem[] = [
   },
 
   // Chapitre III · Collections, Streams & Bytecode
+  {
+    id: 'stream',
+    group: 'group-3',
+    title: { fr: 'Streams API & Lambdas', en: 'Streams API & Lambdas' },
+    subtitle: { fr: 'Loop fusion, invokedynamic, Gatherers JEP 485 & parallelStream', en: 'Loop fusion, invokedynamic, Java 24 Gatherers & parallelStream' },
+    icon: <Workflow className="w-4 h-4" />
+  },
   {
     id: 'bytecode',
     group: 'group-3',

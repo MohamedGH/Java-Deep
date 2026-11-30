@@ -53,7 +53,7 @@ export const CHAPTER_GROUPS: ReadonlyArray<ChapterGroupSpec> = [
       en: 'Generics & Autoboxing, Exceptions, Lambdas/Streams & Bytecode Agents'
     },
     chapterIds: ['ch-8', 'ch-9', 'ch-10', 'ch-12'],
-    labRoutes: ['bytecode', 'playground']
+    labRoutes: ['stream', 'bytecode', 'playground']
   },
   {
     id: 'group-4',
@@ -90,6 +90,7 @@ export const CHAPTER_TO_LAB_ROUTE: Partial<Record<string, RouteType>> = {
   'ch-5': 'constructor',
   'ch-6': 'vtable',
   'ch-7': 'visualizer',
+  'ch-10': 'stream',
   'ch-12': 'bytecode',
   'ch-13': 'modifiers',
   'ch-14': 'domain',
@@ -110,6 +111,7 @@ export const LAB_ROUTE_TO_CHAPTER: Partial<Record<RouteType, string>> = {
   visualizer: 'ch-7',
   constructor: 'ch-20',
   vtable: 'ch-6',
+  stream: 'ch-10',
   bytecode: 'ch-12',
   modifiers: 'ch-13',
   domain: 'ch-14',
@@ -192,6 +194,7 @@ export const REGISTERED_ROUTES: ReadonlyArray<RouteType> = [
   'junit',
   'javadoc',
   'kotlin',
+  'stream',
   'vtable',
   'visualizer',
   'bytecode',
