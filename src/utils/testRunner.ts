@@ -7,7 +7,12 @@ import {
 import {
   resolveSpringIocGraph,
   calculateBeanScopeMemory,
-  simulateSpringAopCall
+  simulateSpringAopCall,
+  CANONICAL_AUTO_CONFIGS,
+  evaluateSpringBootAutoConfig,
+  inspectFatJarLayout,
+  simulateActuatorHealth,
+  simulateSpringBootConcurrency
 } from './springEngine';
 import {
   simulateJunitLifecycle,
@@ -43,6 +48,11 @@ import {
   expandAllGroups,
   buildCompactChapterIndex
 } from './compactEngine';
+import {
+  simulateConstructorLifecycle,
+  simulatePolymorphicPrologueTrap,
+  evaluateJmmFinalFreeze
+} from './constructorEngine';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 
 /**
@@ -1212,9 +1222,10 @@ export const runAllFunctionalTests = (): TestResult[] => {
         REGISTERED_ROUTES.includes('spring') &&
         REGISTERED_ROUTES.includes('junit') &&
         REGISTERED_ROUTES.includes('javadoc') &&
-        REGISTERED_ROUTES.includes('kotlin');
+        REGISTERED_ROUTES.includes('kotlin') &&
+        REGISTERED_ROUTES.includes('constructor');
 
-      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 17 && hasModernModules;
+      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 18 && hasModernModules;
 
       return {
         passed,
@@ -1436,6 +1447,202 @@ export const runAllFunctionalTests = (): TestResult[] => {
       return {
         passed,
         assertion: `Accordion collapse/expand pure transitions verified; ${indexEntries.length} compact chapter rows indexed.`
+      };
+    }
+  );
+
+  // 42. Constructor Prologue, Body & Epilogue Lifecycle (JEP 513, Record & C ABI)
+  runTest(
+    't-ctor-1',
+    'Constructor Lifecycle: Prologue, Body & Epilogue (<init> & JEP 513)',
+    'Validates classic <init> late failure vs JEP 513 pre-super fail-fast prologue, Record compact epilogue, and C x86-64 ABI frame',
+    'JVM Engine',
+    () => {
+      const classicFail = simulateConstructorLifecycle('classic_java', false);
+      const jep513Fail = simulateConstructorLifecycle('flexible_jep513', false);
+      const recordOk = simulateConstructorLifecycle('record_compact', true);
+      const cAbiOk = simulateConstructorLifecycle('c_abi_frame', true);
+
+      const passed =
+        !classicFail.accepted &&
+        classicFail.failurePhase === 'BODY' &&
+        !jep513Fail.accepted &&
+        jep513Fail.failurePhase === 'PROLOGUE' &&
+        recordOk.accepted &&
+        recordOk.steps.some((s) => s.bytecodeOrAsm.includes('putfield Money.cents')) &&
+        cAbiOk.steps[0].bytecodeOrAsm.includes('push rbp') &&
+        cAbiOk.steps[3].bytecodeOrAsm.includes('pop rbp ; ret');
+
+      return {
+        passed,
+        assertion: `JEP 513 aborts in PROLOGUE before super(); classic fails in BODY; Record & C ABI epilogues verified.`
+      };
+    }
+  );
+
+  // 43. Polymorphic Dispatch Trap during Superclass Constructor Prologue
+  runTest(
+    't-ctor-2',
+    'Polymorphic Dispatch Trap in Constructor Prologue',
+    'Verifies that calling an overridable method from Parent.<init> observes 0 before Child inline field initializers run post-super()',
+    'Memory',
+    () => {
+      const bugTrace = simulatePolymorphicPrologueTrap(true);
+      const safeTrace = simulatePolymorphicPrologueTrap(false);
+
+      const passed =
+        bugTrace.observedChildFieldInSuper.includes('0') &&
+        bugTrace.finalChildFieldAfterInit === '42' &&
+        bugTrace.executionOrder.length === 4 &&
+        safeTrace.observedChildFieldInSuper.includes('42');
+
+      return {
+        passed,
+        assertion: `Bug trace observes limit=${bugTrace.observedChildFieldInSuper} during super(); safe param observes ${safeTrace.observedChildFieldInSuper}.`
+      };
+    }
+  );
+
+  // 44. JMM Final Field Freeze Epilogue & `this` Escape Detection
+  runTest(
+    't-ctor-3',
+    'JMM Final Field Freeze Epilogue & this-Escape Guard',
+    'Validates StoreStore freeze barrier safety in <init> epilogue and flags race conditions on early `this` escape or non-final fields',
+    'Memory',
+    () => {
+      const safeFinal = evaluateJmmFinalFreeze(true, false);
+      const leakedThis = evaluateJmmFinalFreeze(true, true);
+      const nonFinal = evaluateJmmFinalFreeze(false, false);
+
+      const passed =
+        safeFinal.safePublication &&
+        safeFinal.barrierActive &&
+        safeFinal.riskLevel === 'SAFE' &&
+        !leakedThis.safePublication &&
+        leakedThis.riskLevel === 'RACE_CONDITION' &&
+        !nonFinal.safePublication &&
+        !nonFinal.barrierActive;
+
+      return {
+        passed,
+        assertion: `JMM <init> epilogue StoreStore verified: SAFE for non-escaped final fields, RACE_CONDITION on this escape.`
+      };
+    }
+  );
+
+  // 45. Spring Boot Auto-Configuration Conditional Evaluation & User Bean Override
+  runTest(
+    't-boot-1',
+    'Spring Boot @AutoConfiguration Conditionals & @ConditionalOnMissingBean',
+    'Validates positive match for DataSourceAutoConfiguration when classes and properties match, and negative match when user overrides with custom @Bean',
+    'Functional',
+    () => {
+      const defaultReport = evaluateSpringBootAutoConfig(CANONICAL_AUTO_CONFIGS, {
+        classpathClasses: ['javax.sql.DataSource', 'com.zaxxer.hikari.HikariDataSource', 'org.springframework.security.web.SecurityFilterChain'],
+        userDefinedBeans: [],
+        properties: { 'spring.datasource.url': 'jdbc:postgresql://localhost:5432/app' }
+      });
+      const dsMatched = defaultReport.matched.find((m) => m.name === 'DataSourceAutoConfiguration');
+
+      const overrideReport = evaluateSpringBootAutoConfig(CANONICAL_AUTO_CONFIGS, {
+        classpathClasses: ['javax.sql.DataSource', 'com.zaxxer.hikari.HikariDataSource'],
+        userDefinedBeans: ['javax.sql.DataSource'],
+        properties: { 'spring.datasource.url': 'jdbc:postgresql://localhost:5432/app' }
+      });
+      const dsExcluded = overrideReport.negative.find((m) => m.name === 'DataSourceAutoConfiguration');
+
+      const passed =
+        dsMatched !== undefined &&
+        dsMatched.producedBeans.length === 2 &&
+        dsExcluded !== undefined &&
+        dsExcluded.reasons.some((r) => r.includes('@ConditionalOnMissingBean'));
+
+      return {
+        passed,
+        assertion: `AutoConfig evaluated: DataSource active by default, overridden by user bean (${dsExcluded?.reasons[0]}).`
+      };
+    }
+  );
+
+  // 46. Spring Boot Executable Fat JAR BOOT-INF & JarLauncher Layout
+  runTest(
+    't-boot-2',
+    'Spring Boot Executable Fat JAR & BOOT-INF ClassLoader Layout',
+    'Validates JarLauncher entry point, nested LaunchedURLClassLoader, layers.idx metadata and OCI Docker image caching',
+    'JVM Engine',
+    () => {
+      const layout = inspectFatJarLayout();
+      const hasMainClass = layout.mainClass === 'org.springframework.boot.loader.launch.JarLauncher';
+      const hasLayers = layout.entries.some((e) => e.path === 'BOOT-INF/layers.idx');
+      const hasBootInfClasses = layout.entries.some((e) => e.path.startsWith('BOOT-INF/classes/'));
+      const hasBootInfLib = layout.entries.some((e) => e.path.startsWith('BOOT-INF/lib/'));
+
+      const passed =
+        hasMainClass &&
+        hasLayers &&
+        hasBootInfClasses &&
+        hasBootInfLib &&
+        layout.totalSizeMb > 0 &&
+        layout.entries.length >= 8;
+
+      return {
+        passed,
+        assertion: `Fat JAR layout verified: Main-Class=${layout.mainClass}, ${layout.entries.length} entries, OCI Docker cache layer present.`
+      };
+    }
+  );
+
+  // 47. Spring Boot Actuator Health Aggregator & Kubernetes Probes
+  runTest(
+    't-boot-3',
+    'Spring Boot Actuator /health Status & Kubernetes Probes',
+    'Verifies HTTP 200 UP on nominal state, HTTP 503 DOWN when DB fails (marking Readiness DOWN while Liveness remains UP), and K8s restart on disk failure',
+    'Functional',
+    () => {
+      const healthy = simulateActuatorHealth(true, true, true);
+      const brokenDb = simulateActuatorHealth(false, true, true);
+      const brokenDisk = simulateActuatorHealth(true, false, true);
+
+      const passed =
+        healthy.overallStatus === 'UP' &&
+        healthy.httpStatusCode === 200 &&
+        healthy.livenessProbe === 'UP' &&
+        healthy.readinessProbe === 'UP' &&
+        brokenDb.overallStatus === 'DOWN' &&
+        brokenDb.httpStatusCode === 503 &&
+        brokenDb.readinessProbe === 'DOWN' &&
+        brokenDb.livenessProbe === 'UP' &&
+        brokenDisk.livenessProbe === 'DOWN';
+
+      return {
+        passed,
+        assertion: `Actuator verified: nominal HTTP 200 UP; DB outage HTTP 503 DOWN (Readiness DOWN, Liveness UP); Disk failure flags Liveness DOWN.`
+      };
+    }
+  );
+
+  // 48. Spring Boot Concurrency: Tomcat OS Thread Pool Saturation vs Virtual Threads Loom
+  runTest(
+    't-boot-4',
+    'Spring Boot 3 Concurrency: Tomcat Platform Thread Saturation vs Loom Virtual Threads',
+    'Validates Tomcat max 200 threads + 100 queue saturation rejecting excess requests, while Java 21 Virtual Threads unmount on I/O with 0 rejections',
+    'Memory',
+    () => {
+      const tomcatOverloaded = simulateSpringBootConcurrency('tomcat_platform', 600, 50);
+      const virtualThreadsLoad = simulateSpringBootConcurrency('virtual_threads', 600, 50);
+
+      const passed =
+        tomcatOverloaded.osThreadsUsed === 200 &&
+        tomcatOverloaded.rejectedRequests === 300 &&
+        tomcatOverloaded.memoryStackMb === 200 &&
+        virtualThreadsLoad.rejectedRequests === 0 &&
+        virtualThreadsLoad.virtualThreadsAllocated === 600 &&
+        virtualThreadsLoad.osThreadsUsed === 16 &&
+        virtualThreadsLoad.memoryStackMb < 20;
+
+      return {
+        passed,
+        assertion: `Tomcat rejected ${tomcatOverloaded.rejectedRequests} reqs (200 OS threads, 200 MB RAM); Virtual Threads handled 600 reqs with 0 rejections on 16 carriers.`
       };
     }
   );

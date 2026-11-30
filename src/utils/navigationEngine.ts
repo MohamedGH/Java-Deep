@@ -38,11 +38,11 @@ export const CHAPTER_GROUPS: ReadonlyArray<ChapterGroupSpec> = [
     roman: 'II',
     title: { fr: 'Chapitre II · POO, VTable & Modèle Domaine', en: 'Chapter II · OOP, VTable & Domain Modeling' },
     subtitle: {
-      fr: 'Encapsulation, VTable O(1), Classes Imbriquées this$0, Static/Visibilité, Records & Enums',
-      en: 'Encapsulation, O(1) VTable, Nested this$0, Static/Visibility, Records & Enums'
+      fr: 'Encapsulation, Constructeurs Prologue/Épilogue, VTable O(1), this$0, Static/Visibilité, Records & Enums',
+      en: 'Encapsulation, Constructor Prologue/Epilogue, O(1) VTable, this$0, Static/Visibility, Records & Enums'
     },
-    chapterIds: ['ch-5', 'ch-6', 'ch-11', 'ch-13', 'ch-14'],
-    labRoutes: ['vtable', 'modifiers', 'domain']
+    chapterIds: ['ch-5', 'ch-20', 'ch-6', 'ch-11', 'ch-13', 'ch-14'],
+    labRoutes: ['constructor', 'vtable', 'modifiers', 'domain']
   },
   {
     id: 'group-3',
@@ -87,6 +87,7 @@ export const CHAPTER_TO_LAB_ROUTE: Partial<Record<string, RouteType>> = {
   'ch-2': 'visualizer',
   'ch-3': 'cvsjava',
   'ch-4': 'visualizer',
+  'ch-5': 'constructor',
   'ch-6': 'vtable',
   'ch-7': 'visualizer',
   'ch-12': 'bytecode',
@@ -96,7 +97,8 @@ export const CHAPTER_TO_LAB_ROUTE: Partial<Record<string, RouteType>> = {
   'ch-16': 'spring',
   'ch-17': 'junit',
   'ch-18': 'javadoc',
-  'ch-19': 'kotlin'
+  'ch-19': 'kotlin',
+  'ch-20': 'constructor'
 };
 
 /**
@@ -106,6 +108,7 @@ export const LAB_ROUTE_TO_CHAPTER: Partial<Record<RouteType, string>> = {
   history: 'ch-1',
   cvsjava: 'ch-3',
   visualizer: 'ch-7',
+  constructor: 'ch-20',
   vtable: 'ch-6',
   bytecode: 'ch-12',
   modifiers: 'ch-13',
@@ -181,6 +184,7 @@ export const getAdjacentChapterId = (
 export const REGISTERED_ROUTES: ReadonlyArray<RouteType> = [
   'chapters',
   'stepper',
+  'constructor',
   'modifiers',
   'domain',
   'buildtools',

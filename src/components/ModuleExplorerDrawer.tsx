@@ -63,6 +63,13 @@ export const ALL_MODULES: ModuleItem[] = [
 
   // Chapitre II · POO, VTable & Modèle Domaine
   {
+    id: 'constructor',
+    group: 'group-2',
+    title: { fr: 'Constructeur : Prologue & Épilogue', en: 'Constructor: Prologue & Epilogue' },
+    subtitle: { fr: '<init>, JEP 513 pré-super(), piège polymorphe & barrière JMM final', en: '<init>, JEP 513 pre-super(), poly trap & JMM final freeze' },
+    icon: <Layers className="w-4 h-4" />
+  },
+  {
     id: 'vtable',
     group: 'group-2',
     title: { fr: 'VTable & Dispatch', en: 'VTable & Dispatch' },

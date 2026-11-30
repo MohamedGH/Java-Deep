@@ -20,6 +20,7 @@ import { SpringView } from './components/SpringView';
 import { JUnitView } from './components/JUnitView';
 import { JavadocView } from './components/JavadocView';
 import { KotlinView } from './components/KotlinView';
+import { ConstructorView } from './components/ConstructorView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ModuleExplorerDrawer } from './components/ModuleExplorerDrawer';
 import { getGroupForLabRoute, LAB_ROUTE_TO_CHAPTER } from './utils/navigationEngine';
@@ -49,6 +50,8 @@ export default function App() {
         return <ChapterView />;
       case 'stepper':
         return <ExecutionStepperView />;
+      case 'constructor':
+        return <ConstructorView />;
       case 'modifiers':
         return <ModifiersView />;
       case 'domain':

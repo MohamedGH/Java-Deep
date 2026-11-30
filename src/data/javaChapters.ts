@@ -3578,6 +3578,176 @@ int qty = (order.amount != NULL) ? *order.amount : 1;`,
         en: "Spot on! JVM primitives cannot represent `null`, so `Int` stays raw `int` while `Int?` boxes to Heap `java.lang.Integer`."
       }
     }
+  },
+  {
+    id: 'ch-20',
+    title: {
+      fr: '20. Constructeurs : Prologue, Corps, Épilogue & JEP 513',
+      en: '20. Constructors: Prologue, Body, Epilogue & JEP 513'
+    },
+    subtitle: {
+      fr: 'Cycle interne <init>, statements avant super(), piège polymorphe et barrière JMM final',
+      en: 'Internal <init> lifecycle, statements before super(), polymorphic trap & JMM final freeze'
+    },
+    category: 'OOP',
+    estimatedTime: '18 min',
+    iconName: 'Layers',
+    summary: {
+      fr: "Un constructeur Java (<init>) s'articule en trois phases strictes : le Prologue (appel super()/this(), validation pré-super en Java 22-25 JEP 513, puis injection par javac des initialiseurs de champs inline et blocs {}), le Corps utilisateur, et l'Épilogue (affectations finales des Records, barrière mémoire JMM StoreStore gelant les champs final, et return). En C/x86-64, le prologue et l'épilogue gèrent uniquement le cadre de pile CPU (push rbp / pop rbp), sans aucune garantie d'initialisation ni barrière final.",
+      en: "A Java constructor (<init>) executes in three strict phases: Prologue (super()/this(), JEP 513 pre-super validation in Java 22-25, plus javac-injected inline field initializers and {} blocks), User Body, and Epilogue (Record final field assignments, JMM StoreStore freeze barrier, and return). In C/x86-64, prologue/epilogue only manage the CPU stack frame (push rbp / pop rbp) with zero field auto-init or memory fence."
+    },
+    codeSnippet: `class Account extends BaseEntity {
+    private final int limit = 100; // Injecté après super()
+
+    public Account(String rawIban) {
+        if (rawIban == null || rawIban.isBlank()) throw new IllegalArgumentException();
+        super(rawIban.trim().toUpperCase()); // JEP 513 : Prologue avant super()
+        System.out.println("Post-super body: limit=" + this.limit);
+    }
+}`,
+    lineBreakdown: [
+      {
+        lineNumber: 2,
+        code: '    private final int limit = 100; // Injecté après super()',
+        explanation: {
+          fr: "ATTENTION BYTECODE : javac ne place pas `limit = 100` au début de <init>, mais immédiatement APRÈS `invokespecial BaseEntity.<init>`. Pendant super(), limit vaut encore 0 !",
+          en: "BYTECODE RULE: javac places `limit = 100` immediately AFTER `invokespecial BaseEntity.<init>`, not at offset 0. During super(), limit is still 0!"
+        },
+        memoryHint: {
+          fr: "Zero-fill par 'new' -> super() -> putfield limit=100.",
+          en: "Heap zero-fill by 'new' -> super() -> putfield limit=100."
+        }
+      },
+      {
+        lineNumber: 5,
+        code: '        if (rawIban == null || rawIban.isBlank()) throw new IllegalArgumentException();',
+        explanation: {
+          fr: "Prologue pré-super() (JEP 447/482/513) : permet de valider ou normaliser les arguments avant d'allouer ou d'appeler BaseEntity.<init>. `this` est encore `uninitializedThis` : interdit de lire ses champs.",
+          en: "Pre-super() prologue (JEP 447/482/513): fail-fast validation and argument normalization before BaseEntity.<init> runs. Reading fields of `uninitializedThis` is forbidden."
+        }
+      },
+      {
+        lineNumber: 6,
+        code: '        super(rawIban.trim().toUpperCase()); // JEP 513 : Prologue avant super()',
+        explanation: {
+          fr: "Invoque le constructeur parent avec l'argument déjà validé. À son retour, javac injecte `this.limit = 100`, puis exécute le corps post-super et l'épilogue JMM `final freeze`.",
+          en: "Calls superclass <init> with clean arguments. Upon return, javac injects `this.limit = 100`, runs post-super body, then emits the JMM final freeze epilogue."
+        }
+      }
+    ],
+    bytecode: [
+      { offset: 0, opcode: 'aload_1 ; ifnull ATHROW', comment: { fr: 'Prologue pré-super() JEP 513 : validation fail-fast sans toucher this', en: 'JEP 513 pre-super() prologue: fail-fast guard before touching this' } },
+      { offset: 6, opcode: 'aload_0 ; invokespecial BaseEntity.<init>', comment: { fr: 'Initialisation du parent (this devient initialisé au retour)', en: 'Superclass <init> invocation (uninitializedThis -> initialized)' } },
+      { offset: 10, opcode: 'aload_0 ; bipush 100 ; putfield Account.limit', comment: { fr: 'Initialiseur inline injecté automatiquement par javac après super()', en: 'Inline field initializer injected by javac right after super()' } },
+      { offset: 15, opcode: 'return [+ JMM StoreStore Freeze]', comment: { fr: 'Épilogue <init> : barrière mémoire final puis retour appelant', en: '<init> Epilogue: final field freeze barrier and return' } }
+    ],
+    cComparison: {
+      cCode: `struct Account* make_account(const char* iban) {
+    // Prologue ABI x86-64 : push rbp ; mov rbp, rsp ; sub rsp, 16
+    if (!iban) return NULL;
+    struct Account* a = malloc(sizeof(struct Account)); // NON zero-fill !
+    a->limit = 100;
+    return a;
+    // Épilogue ABI x86-64 : mov rsp, rbp ; pop rbp ; ret
+}`,
+      explanation: {
+        fr: "En C et assembleur x86-64, « prologue » et « épilogue » désignent le préambule ABI de cadre de pile (`push rbp` / `pop rbp; ret`). En Java, la JVM gère la pile automatiquement et structure `<init>` avec un prologue objet (`super()`, champs inline, blocs `{}`) et un épilogue JMM (`final freeze` + `return`).",
+        en: "In C/x86-64, function prologue & epilogue manage raw CPU stack pointers (`push rbp` / `pop rbp; ret`). In Java, JVM handles stack frames and structures `<init>` around object hierarchy prologue (`super()` + inline fields) and a JMM `final` freeze epilogue."
+      },
+      memoryDifference: {
+        fr: "C: `malloc` laisse des octets aléatoires et aucune barrière multithread à la sortie. Java: `new` garantit zero-fill et l'épilogue `<init>` gèle les champs `final`.",
+        en: "C: `malloc` leaves uninitialized bytes and emits no thread fence on return. Java: `new` guarantees zero-fill and `<init>` epilogue freezes `final` fields."
+      }
+    },
+    executionSteps: [
+      {
+        stepIndex: 0,
+        lineNumber: 5,
+        programCounter: 0,
+        description: {
+          fr: "Phase PROLOGUE (pré-super JEP 513) : `this` est à l'état `uninitializedThis`. La garde valide `rawIban` avant d'appeler `super()`.",
+          en: "PROLOGUE phase (JEP 513 pre-super): `this` is `uninitializedThis`. Guard validates `rawIban` prior to `super()`."
+        },
+        stackFrames: [
+          {
+            method: 'Account.<init>(rawIban=" fr76 ")',
+            variables: [
+              { name: 'this', type: 'uninitializedThis', value: '@0x4A10', isRef: true },
+              { name: 'rawIban', type: 'String', value: '" fr76 "' }
+            ],
+            operandStack: []
+          }
+        ],
+        heapObjects: [
+          { id: 'acc-init', address: '@0x4A10', className: 'Account (zero-filled)', fields: { limit: '0 (not yet assigned!)', iban: 'null' }, isGarbage: false }
+        ],
+        stdout: []
+      },
+      {
+        stepIndex: 1,
+        lineNumber: 6,
+        programCounter: 10,
+        description: {
+          fr: "Retour de `super()` + injection `javac` de `limit = 100`, puis ÉPILOGUE `<init>` : barrière JMM `StoreStore` gelant le champ `final limit`.",
+          en: "`super()` returns + `javac` injects `limit = 100`, followed by `<init>` EPILOGUE JMM `StoreStore` final freeze barrier."
+        },
+        stackFrames: [
+          {
+            method: 'Account.<init> [Epilogue]',
+            variables: [
+              { name: 'this', type: 'Account', value: '@0x4A10', isRef: true }
+            ],
+            operandStack: ['StoreStore Freeze', 'return']
+          }
+        ],
+        heapObjects: [
+          { id: 'acc-init', address: '@0x4A10', className: 'Account', fields: { limit: '100 (final frozen)', iban: '"FR76"' }, isGarbage: false }
+        ],
+        stdout: ['Post-super body: limit=100']
+      }
+    ],
+    jvmMemoryNotes: {
+      fr: "Selon le Java Memory Model (JLS §17.5), l'épilogue d'un constructeur (`return` de `<init>`) agit comme une barrière de gel (`StoreStore` freeze) pour tous les champs `final` : tout thread lisant ensuite la référence verra les valeurs initialisées — à condition de ne jamais laisser s'échapper `this` (`this escape`) avant cet épilogue.",
+      en: "Under JLS §17.5 (Java Memory Model), `<init>`'s epilogue acts as a hardware `StoreStore` freeze barrier for all `final` fields—guaranteeing safe cross-thread publication provided `this` never escapes before the constructor returns."
+    },
+    commonPitfalls: {
+      fr: [
+        "Appeler une méthode polymorphique (non-final / non-private) depuis le constructeur parent : pendant ce prologue, les champs inline de la sous-classe valent encore 0 ou null !",
+        "Laisser échapper `this` avant l'épilogue (ex: `eventBus.register(this)` à la fin d'un constructeur parent ou avant la fin de `<init>`) : brise le gel JMM des champs `final`.",
+        "Confondre constructeur compact de `record` (où `this.x = x` est généré dans l'épilogue par `javac`) avec un constructeur classique."
+      ],
+      en: [
+        "Calling an overridable method from a superclass constructor: during the subclass prologue, subclass inline fields are still 0 or null!",
+        "Leaking `this` prior to `<init>` epilogue (e.g., registering listeners mid-constructor), breaking JMM `final` freeze guarantees.",
+        "Assuming `limit = 100` runs before `super()`—javac emits inline field initializers immediately after `super()`."
+      ]
+    },
+    quiz: {
+      id: 'q-20',
+      question: {
+        fr: "Lorsqu'un constructeur `Parent()` appelle une méthode redéfinie par `Child`, pourquoi `Child` observe-t-il `0` au lieu de `42` pour un champ déclaré `private int limit = 42;` ?",
+        en: "When `Parent()` invokes an overridable method overridden by `Child`, why does `Child` read `0` instead of `42` for `private int limit = 42;`?"
+      },
+      options: {
+        fr: [
+          "Parce que Java n'initialise jamais les champs privés avant le Garbage Collector.",
+          "Parce que javac injecte `this.limit = 42` immédiatement APRÈS le retour de `invokespecial Parent.<init>()` dans `<init>` (l'objet n'est que mis à zéro pendant `super()`).",
+          "Parce que `limit` est stocké dans le Metaspace et non sur le Tas.",
+          "Parce que le mot-clé `private` masque la valeur pendant le polymorphisme."
+        ],
+        en: [
+          "Because Java never initializes private fields until a GC cycle runs.",
+          "Because javac injects `this.limit = 42` immediately AFTER `invokespecial Parent.<init>()` returns in `<init>` (Heap memory is only zero-filled during `super()`).",
+          "Because `limit` lives in Metaspace rather than on the Heap.",
+          "Because `private` hides field values during virtual dispatch."
+        ]
+      },
+      correctIndex: 1,
+      explanation: {
+        fr: "Exact ! Pendant l'exécution de `super()` (prologue de `Child.<init>`), le Tas a seulement été mis à zéro par `new`. L'assignation `this.limit = 42` est injectée par `javac` juste après le retour de `Parent.<init>()` !",
+        en: "Correct! While `super()` runs (the prologue of `Child.<init>`), Heap memory has only been zero-filled by `new`. `javac` emits `this.limit = 42` right after `Parent.<init>()` returns."
+      }
+    }
   }
 ];
 

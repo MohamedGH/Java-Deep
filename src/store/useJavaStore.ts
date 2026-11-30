@@ -60,8 +60,8 @@ interface JavaStoreState {
 export const useJavaStore = create<JavaStoreState>()(
   persist(
     (set, get) => ({
-      currentRoute: 'chapters',
-      selectedChapterId: 'ch-1',
+      currentRoute: 'spring',
+      selectedChapterId: 'ch-16',
       language: 'fr',
       completedChapters: [],
       bookmarkedChapters: [],
