@@ -23,6 +23,7 @@ import { KotlinView } from './components/KotlinView';
 import { ConstructorView } from './components/ConstructorView';
 import { StreamView } from './components/StreamView';
 import { FunctionalInterfaceView } from './components/FunctionalInterfaceView';
+import { ComparatorView } from './components/ComparatorView';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { ModuleExplorerDrawer } from './components/ModuleExplorerDrawer';
 import { getGroupForLabRoute, LAB_ROUTE_TO_CHAPTER } from './utils/navigationEngine';
@@ -72,6 +73,8 @@ export default function App() {
         return <StreamView />;
       case 'functional':
         return <FunctionalInterfaceView />;
+      case 'comparator':
+        return <ComparatorView />;
       case 'vtable':
         return <VTableView />;
       case 'bytecode':

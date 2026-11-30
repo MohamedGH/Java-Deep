@@ -1,4 +1,4 @@
-export type RouteType = 'chapters' | 'stepper' | 'constructor' | 'modifiers' | 'domain' | 'buildtools' | 'spring' | 'junit' | 'javadoc' | 'kotlin' | 'stream' | 'functional' | 'vtable' | 'visualizer' | 'bytecode' | 'history' | 'cvsjava' | 'playground' | 'quizzes' | 'tests';
+export type RouteType = 'chapters' | 'stepper' | 'constructor' | 'modifiers' | 'domain' | 'buildtools' | 'spring' | 'junit' | 'javadoc' | 'kotlin' | 'stream' | 'functional' | 'comparator' | 'vtable' | 'visualizer' | 'bytecode' | 'history' | 'cvsjava' | 'playground' | 'quizzes' | 'tests';
 
 export interface JavaVersionRelease {
   version: string;

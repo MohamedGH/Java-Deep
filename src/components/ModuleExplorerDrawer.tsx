@@ -28,7 +28,8 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Workflow,
-  Sparkles
+  Sparkles,
+  ArrowUpDown
 } from 'lucide-react';
 
 export interface ModuleItem {
@@ -107,6 +108,13 @@ export const ALL_MODULES: ModuleItem[] = [
     title: { fr: 'Interfaces Fonctionnelles', en: 'Functional Interfaces' },
     subtitle: { fr: 'java.util.function, Prédicats, SAM & Anti-Boxing primitif', en: 'java.util.function, Predicates, SAM rule & primitive specializations' },
     icon: <Sparkles className="w-4 h-4" />
+  },
+  {
+    id: 'comparator',
+    group: 'group-3',
+    title: { fr: 'Comparator & Tri Avancé', en: 'Comparator & Advanced Sorting' },
+    subtitle: { fr: 'comparing, thenComparing, nullsFirst & comparingInt anti-boxing', en: 'comparing, thenComparing, nullsFirst & comparingInt anti-boxing' },
+    icon: <ArrowUpDown className="w-4 h-4" />
   },
   {
     id: 'bytecode',

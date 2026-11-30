@@ -65,6 +65,11 @@ import {
   evaluatePrimitiveSpecialization,
   CANONICAL_FUNCTIONAL_INTERFACES
 } from './functionalInterfaceEngine';
+import {
+  evaluateComparatorChain,
+  SAMPLE_EMPLOYEES,
+  PRIMITIVE_COMPARATOR_PROFILES
+} from './comparatorEngine';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 
 /**
@@ -1237,9 +1242,10 @@ export const runAllFunctionalTests = (): TestResult[] => {
         REGISTERED_ROUTES.includes('kotlin') &&
         REGISTERED_ROUTES.includes('stream') &&
         REGISTERED_ROUTES.includes('functional') &&
+        REGISTERED_ROUTES.includes('comparator') &&
         REGISTERED_ROUTES.includes('constructor');
 
-      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 20 && hasModernModules;
+      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 21 && hasModernModules;
 
       return {
         passed,
@@ -1929,6 +1935,79 @@ export const runAllFunctionalTests = (): TestResult[] => {
       return {
         passed,
         assertion: `Primitive specializations verified: IntPredicate eliminates 24B heap allocation per evaluation.`
+      };
+    }
+  );
+
+  // 57. Comparator Chaining & Multi-Criteria Sorting
+  runTest(
+    't-comp-1',
+    'Comparator Chaining & Tie-Breaker Resolution',
+    'Validates multi-criteria sorting using comparing() and thenComparing() on sample employee records',
+    'Functional',
+    () => {
+      const res = evaluateComparatorChain(SAMPLE_EMPLOYEES, {
+        primaryField: 'department',
+        primaryAscending: true,
+        secondaryField: 'name',
+        secondaryAscending: true,
+        nullStrategy: 'nullsFirst'
+      });
+
+      const passed =
+        res.sortedEmployees.length === SAMPLE_EMPLOYEES.length &&
+        res.sortedEmployees[0].department === 'Engineering' &&
+        res.sortedEmployees[0].name === 'Alice'; // Engineering comes first alphabetically
+
+      return {
+        passed,
+        assertion: `Comparator chain sorted ${res.sortedEmployees.length} employees cleanly by department then name.`
+      };
+    }
+  );
+
+  // 58. Comparator Null Strategies (nullsFirst / nullsLast)
+  runTest(
+    't-comp-2',
+    'Comparator Null-Safety Strategies (nullsFirst)',
+    'Verifies nullsFirst positions null salary records at the beginning of sorted output',
+    'Functional',
+    () => {
+      const res = evaluateComparatorChain(SAMPLE_EMPLOYEES, {
+        primaryField: 'salary',
+        primaryAscending: true,
+        secondaryField: 'none',
+        secondaryAscending: true,
+        nullStrategy: 'nullsFirst'
+      });
+
+      const firstEmp = res.sortedEmployees[0];
+      const passed = firstEmp.salary === null && firstEmp.name === 'Claire';
+
+      return {
+        passed,
+        assertion: `nullsFirst correctly placed Claire (salary=null) at index 0.`
+      };
+    }
+  );
+
+  // 59. ComparingInt vs Comparing (Anti-Boxing Verification)
+  runTest(
+    't-comp-3',
+    'comparingInt() Primitive Specialization Anti-Boxing',
+    'Verifies comparingInt avoids boxing allocations compared to standard comparing',
+    'Memory',
+    () => {
+      const standardProf = PRIMITIVE_COMPARATOR_PROFILES.find((p) => p.methodName.includes('comparing('));
+      const intProf = PRIMITIVE_COMPARATOR_PROFILES.find((p) => p.methodName.includes('comparingInt'));
+
+      const passed =
+        (standardProf?.autoboxingHeapPerComparison ?? 0) === 24 &&
+        (intProf?.autoboxingHeapPerComparison ?? 0) === 0;
+
+      return {
+        passed,
+        assertion: `comparingInt confirmed 0B heap allocation per comparison vs 24B for standard comparing.`
       };
     }
   );
