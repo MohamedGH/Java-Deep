@@ -27,7 +27,8 @@ import {
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
-  Workflow
+  Workflow,
+  Sparkles
 } from 'lucide-react';
 
 export interface ModuleItem {
@@ -99,6 +100,13 @@ export const ALL_MODULES: ModuleItem[] = [
     title: { fr: 'Streams API & Lambdas', en: 'Streams API & Lambdas' },
     subtitle: { fr: 'Loop fusion, invokedynamic, Gatherers JEP 485 & parallelStream', en: 'Loop fusion, invokedynamic, Java 24 Gatherers & parallelStream' },
     icon: <Workflow className="w-4 h-4" />
+  },
+  {
+    id: 'functional',
+    group: 'group-3',
+    title: { fr: 'Interfaces Fonctionnelles', en: 'Functional Interfaces' },
+    subtitle: { fr: 'java.util.function, Prédicats, SAM & Anti-Boxing primitif', en: 'java.util.function, Predicates, SAM rule & primitive specializations' },
+    icon: <Sparkles className="w-4 h-4" />
   },
   {
     id: 'bytecode',

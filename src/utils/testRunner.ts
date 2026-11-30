@@ -59,6 +59,12 @@ import {
   evaluateCollectorsAndGatherers,
   simulateParallelStream
 } from './streamEngine';
+import {
+  simulateFunctionalComposition,
+  validateSamRule,
+  evaluatePrimitiveSpecialization,
+  CANONICAL_FUNCTIONAL_INTERFACES
+} from './functionalInterfaceEngine';
 import { JAVA_CHAPTERS } from '../data/javaChapters';
 
 /**
@@ -1230,9 +1236,10 @@ export const runAllFunctionalTests = (): TestResult[] => {
         REGISTERED_ROUTES.includes('javadoc') &&
         REGISTERED_ROUTES.includes('kotlin') &&
         REGISTERED_ROUTES.includes('stream') &&
+        REGISTERED_ROUTES.includes('functional') &&
         REGISTERED_ROUTES.includes('constructor');
 
-      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 19 && hasModernModules;
+      const passed = uniqueCount === REGISTERED_ROUTES.length && uniqueCount === 20 && hasModernModules;
 
       return {
         passed,
@@ -1828,6 +1835,100 @@ export const runAllFunctionalTests = (): TestResult[] => {
       return {
         passed,
         assertion: `ArrayList parallel=${fastArray.speedupRatio}x (SUBSIZED); Stream.iterate=${slowIterate.speedupRatio}x; blocking I/O starved commonPool & lost ${ioStarvedUnsafe.raceConditionLostElements} items.`
+      };
+    }
+  );
+
+  // 53. Functional Interfaces Library & Families
+  runTest(
+    't-func-1',
+    'java.util.function Core Families & Abstract Methods',
+    'Verifies all 5 canonical functional interface definitions (Predicate, Function, Consumer, Supplier, BinaryOperator) with SAM signatures',
+    'Functional',
+    () => {
+      const hasAll5 = CANONICAL_FUNCTIONAL_INTERFACES.length === 5;
+      const pred = CANONICAL_FUNCTIONAL_INTERFACES.find((i) => i.kind === 'predicate');
+      const fn = CANONICAL_FUNCTIONAL_INTERFACES.find((i) => i.kind === 'function');
+
+      const passed =
+        hasAll5 &&
+        pred?.abstractMethod === 'boolean test(T t)' &&
+        fn?.abstractMethod === 'R apply(T t)' &&
+        (pred?.defaultMethods.length ?? 0) >= 3;
+
+      return {
+        passed,
+        assertion: `All 5 canonical functional interface families verified with correct SAM signatures and default methods.`
+      };
+    }
+  );
+
+  // 54. Functional Composition (.and(), .or(), .negate())
+  runTest(
+    't-func-2',
+    'Functional Composition & Chaining Churn',
+    'Validates predicate chaining and transformation pipelining on sample string collections',
+    'Functional',
+    () => {
+      const res = simulateFunctionalComposition(['Java', 'C', 'Python', 'Go'], 3, false, true);
+      const passed =
+        res.outputValues.length === 2 &&
+        res.outputValues.includes('JAVA') &&
+        res.outputValues.includes('PYTHON') &&
+        !res.outputValues.includes('GO');
+
+      return {
+        passed,
+        assertion: `Composition filtered and transformed correctly: output=${res.outputValues.join(', ')}.`
+      };
+    }
+  );
+
+  // 55. SAM Rule & @FunctionalInterface Validation
+  runTest(
+    't-func-3',
+    'SAM Rule & @FunctionalInterface Compiler Validation',
+    'Verifies javac correctly enforces Single Abstract Method rule (fails on 0 or 2+ abstract methods, permits default methods)',
+    'JVM Engine',
+    () => {
+      const validSam = validateSamRule('valid_sam');
+      const twoAbstracts = validateSamRule('two_abstracts');
+      const zeroAbstracts = validateSamRule('zero_abstracts');
+      const defaultOk = validateSamRule('default_methods_ok');
+
+      const passed =
+        validSam.compilesCleanly &&
+        !twoAbstracts.compilesCleanly &&
+        (twoAbstracts.compilerError?.includes('multiple non-overriding abstract methods') ?? false) &&
+        !zeroAbstracts.compilesCleanly &&
+        defaultOk.compilesCleanly;
+
+      return {
+        passed,
+        assertion: `SAM rules validated: valid=true, 2 abstract methods rejected by javac, default methods permitted.`
+      };
+    }
+  );
+
+  // 56. Primitive Specializations & Autoboxing Heap Elimination
+  runTest(
+    't-func-4',
+    'Primitive Specializations (IntPredicate) & Autoboxing Heap Elimination',
+    'Verifies primitive specializations eliminate 24B-32B wrapper heap allocations per evaluation',
+    'Memory',
+    () => {
+      const predProfile = evaluatePrimitiveSpecialization('predicate');
+      const fnProfile = evaluatePrimitiveSpecialization('function');
+
+      const passed =
+        predProfile.primitiveInterface === 'IntPredicate' &&
+        predProfile.boxedAllocationBytes === 24 &&
+        predProfile.primitiveAllocationBytes === 0 &&
+        fnProfile.primitiveAllocationBytes === 0;
+
+      return {
+        passed,
+        assertion: `Primitive specializations verified: IntPredicate eliminates 24B heap allocation per evaluation.`
       };
     }
   );
